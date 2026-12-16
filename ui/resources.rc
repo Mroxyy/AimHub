@@ -1,0 +1,44 @@
+#include <windows.h>
+
+// Google Fonts (SIL Open Font License, bkz. assets/*-OFL.txt)
+101 RCDATA "../assets/Rajdhani-Bold.ttf"       // govde / menu
+102 RCDATA "../assets/Oxanium.ttf"             // basliklar
+103 RCDATA "../assets/JetBrainsMono.ttf"       // sayilar / telemetri
+
+// AIMHUB exe / pencere ikonu
+1 ICON "../assets/aimhub.ico"
+104 RCDATA "../assets/aimhub_mark.raw"      // ana ekran / menü logosu
+
+// Kenney CC0 3D prop modelleri (wireframe olarak cizilir)
+110 RCDATA "../assets/models/building-block.obj"
+111 RCDATA "../assets/models/building-corner.obj"
+112 RCDATA "../assets/models/door-brown.obj"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,0,0
+ PRODUCTVERSION 1,0,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Aimhub team\0"
+            VALUE "FileDescription", "AIMHUB - 3D Aim Warmup Suite\0"
+            VALUE "FileVersion", "1.0.0.0\0"
+            VALUE "InternalName", "aimhub\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Aimhub team\0"
+            VALUE "OriginalFilename", "aimhub.exe\0"
+            VALUE "ProductName", "AIMHUB\0"
+            VALUE "ProductVersion", "1.0.0.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
