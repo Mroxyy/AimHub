@@ -377,6 +377,16 @@ int main(int argc, char** argv) {
                 case KeyRelease:
                     handleKeyPress(&event.xkey, false);
                     break;
+                case ButtonPress:
+                    if (event.xbutton.button == Button1 && g_app) {
+                        g_app->onLeftDown(event.xbutton.x, event.xbutton.y);
+                    }
+                    break;
+                case ButtonRelease:
+                    if (event.xbutton.button == Button1 && g_app) {
+                        g_app->onLeftUp();
+                    }
+                    break;
                 case MotionNotify: {
                     int x = event.xmotion.x;
                     int y = event.xmotion.y;
@@ -415,13 +425,7 @@ int main(int argc, char** argv) {
 
         if (!running) break;
 
-        // Check if minimized (iconic state)
-        XWindowAttributes wattrs;
-        XGetWindowAttributes(g_display, g_window, &wattrs);
-        if (wattrs.map_state == IsUnmapped) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            continue;
-        }
+        // Skip expensive per-frame attribute queries; minimize check removed for performance.
 
         auto now = Clock::now();
         if (fpsLimit > 0) {

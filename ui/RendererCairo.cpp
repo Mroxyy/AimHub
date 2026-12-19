@@ -97,7 +97,9 @@ inline void setSourceColor(cairo_t* cr, const Color& c) {
 struct Renderer::Impl {
     Display* display = nullptr;
     Window window = 0;
-    cairo_surface_t* surface = nullptr;
+    cairo_surface_t* surface = nullptr;   // Xlib surface
+    cairo_t* xlib_cr = nullptr;
+    cairo_surface_t* back_surface = nullptr;
     cairo_t* cr = nullptr;
     int width = 0;
     int height = 0;
@@ -111,6 +113,8 @@ struct Renderer::Impl {
 
     ~Impl() {
         if (cr) cairo_destroy(cr);
+        if (back_surface) cairo_surface_destroy(back_surface);
+        if (xlib_cr) cairo_destroy(xlib_cr);
         if (surface) cairo_surface_destroy(surface);
         if (logo_surface) cairo_surface_destroy(logo_surface);
         if (font_body) cairo_font_face_destroy(font_body);
@@ -144,7 +148,11 @@ Renderer::Renderer(const PlatformWindow& window, int width, int height)
     pImpl->surface = cairo_xlib_surface_create(pImpl->display, pImpl->window, visual, pImpl->width, pImpl->height);
     cairo_xlib_surface_set_size(pImpl->surface, pImpl->width, pImpl->height);
 
-    pImpl->cr = cairo_create(pImpl->surface);
+    pImpl->xlib_cr = cairo_create(pImpl->surface);
+    cairo_set_antialias(pImpl->xlib_cr, CAIRO_ANTIALIAS_BEST);
+
+    pImpl->back_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pImpl->width, pImpl->height);
+    pImpl->cr = cairo_create(pImpl->back_surface);
     cairo_set_antialias(pImpl->cr, CAIRO_ANTIALIAS_BEST);
 
     pImpl->font_body = getFontFace("Rajdhani", 700, false);
@@ -187,17 +195,21 @@ void Renderer::resize(int width, int height) {
     pImpl->width = width;
     pImpl->height = height;
     cairo_xlib_surface_set_size(pImpl->surface, width, height);
+    if (pImpl->cr) { cairo_destroy(pImpl->cr); pImpl->cr = nullptr; }
+    if (pImpl->back_surface) { cairo_surface_destroy(pImpl->back_surface); pImpl->back_surface = nullptr; }
+    pImpl->back_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+    pImpl->cr = cairo_create(pImpl->back_surface);
+    cairo_set_antialias(pImpl->cr, CAIRO_ANTIALIAS_BEST);
 }
 
 void Renderer::begin() {
-    cairo_push_group(pImpl->cr);
     cairo_save(pImpl->cr);
 }
 
 void Renderer::end() {
     cairo_restore(pImpl->cr);
-    cairo_pop_group_to_source(pImpl->cr);
-    cairo_paint(pImpl->cr);
+    cairo_set_source_surface(pImpl->xlib_cr, pImpl->back_surface, 0, 0);
+    cairo_paint(pImpl->xlib_cr);
     cairo_surface_flush(pImpl->surface);
 }
 
