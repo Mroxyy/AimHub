@@ -380,6 +380,9 @@ int main(int argc, char** argv) {
                 case ButtonPress:
                     if (event.xbutton.button == Button1 && g_app) {
                         g_app->onLeftDown(event.xbutton.x, event.xbutton.y);
+                        // Allow MotionNotify fallback to take over if raw motion
+                        // stops delivering during the button grab.
+                        g_raw_motion_seen = false;
                     }
                     break;
                 case ButtonRelease:
