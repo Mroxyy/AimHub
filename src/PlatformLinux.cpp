@@ -8,6 +8,8 @@
 #include <X11/extensions/Xrandr.h>
 
 #include <cstdio>
+#include <cmath>
+#include <vector>
 #include <cstdlib>
 #include <cstring>
 
@@ -88,9 +90,24 @@ bool platformKeyHeld(const PlatformWindow& window, int virtualKey) {
 }
 
 void platformBeep(int freq, int durationMs) {
-    (void)freq; (void)durationMs;
-    // Use XBell as a simple audible feedback
-    // Need a display; try default
+    if (freq <= 0 || durationMs <= 0) return;
+    // Try to play a real tone at the requested frequency using aplay.
+    FILE* p = popen("aplay -q -f S16_LE -r 44100 -c 1 2>/dev/null", "w");
+    if (p) {
+        const int sampleRate = 44100;
+        const int numSamples = sampleRate * durationMs / 1000;
+        std::vector<short> buf(numSamples);
+        for (int i = 0; i < numSamples; ++i) {
+            double t = static_cast<double>(i) / sampleRate;
+            // Simple sine with a short fade-out to avoid clicks.
+            double fade = 1.0 - static_cast<double>(i) / numSamples;
+            buf[i] = static_cast<short>(32767.0 * 0.3 * fade *
+                                        std::sin(2.0 * 3.141592653589793 * freq * t));
+        }
+        fwrite(buf.data(), sizeof(short), numSamples, p);
+        if (pclose(p) == 0) return;
+    }
+    // Fallback: X bell (ignores frequency).
     Display* d = XOpenDisplay(nullptr);
     if (d) {
         XBell(d, 50);
