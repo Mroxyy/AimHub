@@ -1,0 +1,10 @@
+/media/Proyectos/AimHub/build/CMakeFiles/aimhub_core.dir
+/media/Proyectos/AimHub/build/CMakeFiles/aimhub.dir
+/media/Proyectos/AimHub/build/CMakeFiles/aimhub_tests.dir
+/media/Proyectos/AimHub/build/CMakeFiles/test.dir
+/media/Proyectos/AimHub/build/CMakeFiles/edit_cache.dir
+/media/Proyectos/AimHub/build/CMakeFiles/rebuild_cache.dir
+/media/Proyectos/AimHub/build/CMakeFiles/list_install_components.dir
+/media/Proyectos/AimHub/build/CMakeFiles/install.dir
+/media/Proyectos/AimHub/build/CMakeFiles/install/local.dir
+/media/Proyectos/AimHub/build/CMakeFiles/install/strip.dir

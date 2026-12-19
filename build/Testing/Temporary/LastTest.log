@@ -1,0 +1,19 @@
+Start testing: Dec 19 08:03 CDT
+----------------------------------------------------------
+1/1 Testing: aimhub_logic
+1/1 Test: aimhub_logic
+Command: "/media/Proyectos/AimHub/build/aimhub_tests"
+Directory: /media/Proyectos/AimHub/build
+"aimhub_logic" start time: Dec 19 08:03 CDT
+Output:
+----------------------------------------------------------
+aimhub logic tests: OK
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"aimhub_logic" end time: Dec 19 08:03 CDT
+"aimhub_logic" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 19 08:03 CDT

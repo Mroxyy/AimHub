@@ -20,19 +20,23 @@ bool g_fullscreen_state = false;
 static Display* disp(const PlatformWindow& w) { return static_cast<Display*>(w.display); }
 static Window win(const PlatformWindow& w) { return static_cast<Window>(w.window); }
 
+namespace {
+Cursor g_blank_cursor = None;
+}
+
 void platformSetCursorVisible(const PlatformWindow& window, bool visible) {
     Display* d = disp(window);
     if (!d) return;
     if (visible) {
         XUndefineCursor(d, win(window));
     } else {
-        // Create a blank cursor
-        Pixmap blank = XCreatePixmap(d, win(window), 1, 1, 1);
-        XColor color{};
-        Cursor cursor = XCreatePixmapCursor(d, blank, blank, &color, &color, 0, 0);
-        XDefineCursor(d, win(window), cursor);
-        XFreeCursor(d, cursor);
-        XFreePixmap(d, blank);
+        if (g_blank_cursor == None) {
+            Pixmap blank = XCreatePixmap(d, win(window), 1, 1, 1);
+            XColor color{};
+            g_blank_cursor = XCreatePixmapCursor(d, blank, blank, &color, &color, 0, 0);
+            XFreePixmap(d, blank);
+        }
+        XDefineCursor(d, win(window), g_blank_cursor);
     }
     XFlush(d);
 }
@@ -80,7 +84,6 @@ bool platformKeyHeld(const PlatformWindow& window, int virtualKey) {
         KeyCode kc = XKeysymToKeycode(d, virtualKey);
         if (kc) held = (keys[kc / 8] & (1 << (kc % 8))) != 0;
     }
-    XFlush(d);
     return held;
 }
 

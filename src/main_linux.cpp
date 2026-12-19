@@ -7,7 +7,6 @@
 #include <X11/Xatom.h>
 #include <X11/keysym.h>
 #include <X11/extensions/XInput2.h>
-#include <X11/extensions/Xrandr.h>
 
 #include <algorithm>
 #include <chrono>
@@ -23,15 +22,12 @@ Display* g_display = nullptr;
 Window g_window = 0;
 int g_last_mouse_x = 0, g_last_mouse_y = 0;
 bool g_has_last_mouse = false;
-std::chrono::steady_clock::time_point g_last_raw_motion{};
-bool g_raw_motion_seen = false;
+bool g_raw_input_available = false;
 int g_xi2_opcode = -1;
 int g_screen = 0;
 Atom g_wm_delete_window = 0;
 Atom g_wm_protocols = 0;
 bool g_fullscreen = false;
-XRRScreenConfiguration* g_randr_config = nullptr;
-Rotation g_original_rotation = 0;
 XWindowAttributes g_saved_attrs{};
 bool g_has_saved_attrs = false;
 
@@ -49,8 +45,6 @@ void handleXIMouseEvent(XIDeviceEvent* ev) {
         }
         if (dx != 0 || dy != 0) {
             g_app->onMouseDelta(static_cast<int>(dx), static_cast<int>(dy));
-            g_last_raw_motion = std::chrono::steady_clock::now();
-            g_raw_motion_seen = true;
         }
     }
 }
@@ -63,29 +57,6 @@ void handleXIEvent(XGenericEventCookie* cookie) {
         case XI_RawMotion: {
             XIDeviceEvent* ev = reinterpret_cast<XIDeviceEvent*>(event);
             handleXIMouseEvent(ev);
-            break;
-        }
-        case XI_ButtonPress: {
-            XIDeviceEvent* ev = reinterpret_cast<XIDeviceEvent*>(event);
-            if (ev->detail == 1 && g_app) { // Left click
-                g_app->onLeftDown(static_cast<int>(ev->event_x),
-                                  static_cast<int>(ev->event_y));
-            }
-            break;
-        }
-        case XI_ButtonRelease: {
-            XIDeviceEvent* ev = reinterpret_cast<XIDeviceEvent*>(event);
-            if (ev->detail == 1 && g_app) {
-                g_app->onLeftUp();
-            }
-            break;
-        }
-        case XI_Motion: {
-            XIDeviceEvent* ev = reinterpret_cast<XIDeviceEvent*>(event);
-            if (g_app) {
-                g_app->onMouseMove(static_cast<int>(ev->event_x),
-                                   static_cast<int>(ev->event_y));
-            }
             break;
         }
         default:
@@ -317,7 +288,8 @@ int main(int argc, char** argv) {
     // Try to set window icon from aimhub.ico (would need conversion, skip for now)
 
     // Enable raw input (XInput2)
-    if (!enableRawInput(g_display, g_window)) {
+    g_raw_input_available = enableRawInput(g_display, g_window);
+    if (!g_raw_input_available) {
         fprintf(stderr, "Warning: XInput2 raw motion not available, falling back to relative motion\n");
     }
 
@@ -380,9 +352,6 @@ int main(int argc, char** argv) {
                 case ButtonPress:
                     if (event.xbutton.button == Button1 && g_app) {
                         g_app->onLeftDown(event.xbutton.x, event.xbutton.y);
-                        // Allow MotionNotify fallback to take over if raw motion
-                        // stops delivering during the button grab.
-                        g_raw_motion_seen = false;
                     }
                     break;
                 case ButtonRelease:
@@ -393,10 +362,7 @@ int main(int argc, char** argv) {
                 case MotionNotify: {
                     int x = event.xmotion.x;
                     int y = event.xmotion.y;
-                    auto now = std::chrono::steady_clock::now();
-                    bool raw_recent = g_raw_motion_seen &&
-                        (now - g_last_raw_motion) < std::chrono::milliseconds(100);
-                    if (g_has_last_mouse && !raw_recent && g_app) {
+                    if (!g_raw_input_available && g_has_last_mouse && g_app) {
                         int dx = x - g_last_mouse_x;
                         int dy = y - g_last_mouse_y;
                         if (dx != 0 || dy != 0) {
