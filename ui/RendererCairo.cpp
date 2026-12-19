@@ -3,6 +3,7 @@
 
 #include <cairo/cairo.h>
 #include <cairo/cairo-xlib.h>
+#include <cairo/cairo-ft.h>
 #include <fontconfig/fontconfig.h>
 
 #include <X11/Xlib.h>
@@ -24,8 +25,17 @@
 
 namespace {
 
+const char* findAsset(const char* filename);
+
 std::once_flag g_fc_init_flag;
-void initFontconfig() { FcInit(); }
+void initFontconfig() {
+    FcInit();
+    const char* fonts[] = { "Oxanium.ttf", "Rajdhani-Bold.ttf", "JetBrainsMono.ttf", nullptr };
+    for (const char** f = fonts; *f; ++f) {
+        const char* path = findAsset(*f);
+        if (path) FcConfigAppFontAddFile(FcConfigGetCurrent(), reinterpret_cast<const FcChar8*>(path));
+    }
+}
 
 struct FontFaceEntry {
     cairo_font_face_t* face = nullptr;
@@ -67,6 +77,11 @@ cairo_font_face_t* getFontFace(const char* family, int weight, bool italic) {
     FcPatternDestroy(pattern);
 
     if (match) {
+        face = cairo_ft_font_face_create_for_pattern(match);
+        if (face && cairo_font_face_status(face) != CAIRO_STATUS_SUCCESS) {
+            cairo_font_face_destroy(face);
+            face = nullptr;
+        }
         FcPatternDestroy(match);
     }
 

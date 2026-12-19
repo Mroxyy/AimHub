@@ -46,7 +46,7 @@ else()
         src/PropsLinux.cpp
         ui/RendererCairo.cpp
     )
-    set(PLATFORM_LIBS ${X11_LIBRARIES} ${CAIRO_LIBRARIES} ${FONTCONFIG_LIBRARIES} ${FREETYPE_LIBRARIES} Xi pthread m rt Xrandr)
+    set(PLATFORM_LIBS ${X11_LIBRARIES} ${CAIRO_LIBRARIES} ${FONTCONFIG_LIBRARIES} ${FREETYPE_LIBRARIES} Xi Xfixes pthread m rt Xrandr)
     set(MAIN_SOURCE src/main_linux.cpp)
     set(RC_RESOURCE)
     add_compile_definitions(AIMHUB_LINUX=1)
@@ -64,7 +64,7 @@ set(COMMON_SOURCES
 )
 
 add_library(aimhub_core STATIC ${COMMON_SOURCES} ${PLATFORM_SOURCES})
-target_include_directories(aimhub_core PUBLIC src ui)
+target_include_directories(aimhub_core PUBLIC src ui ${CAIRO_INCLUDE_DIRS} ${FONTCONFIG_INCLUDE_DIRS} ${FREETYPE_INCLUDE_DIRS} ${X11_INCLUDE_DIR})
 target_link_libraries(aimhub_core PUBLIC ${PLATFORM_LIBS})
 
 # Main executable

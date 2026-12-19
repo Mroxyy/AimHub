@@ -6,6 +6,7 @@
 #include <X11/Xatom.h>
 #include <X11/keysym.h>
 #include <X11/extensions/Xrandr.h>
+#include <X11/extensions/Xfixes.h>
 
 #include <cstdio>
 #include <cmath>
@@ -22,24 +23,11 @@ bool g_fullscreen_state = false;
 static Display* disp(const PlatformWindow& w) { return static_cast<Display*>(w.display); }
 static Window win(const PlatformWindow& w) { return static_cast<Window>(w.window); }
 
-namespace {
-Cursor g_blank_cursor = None;
-}
-
 void platformSetCursorVisible(const PlatformWindow& window, bool visible) {
     Display* d = disp(window);
     if (!d) return;
-    if (visible) {
-        XUndefineCursor(d, win(window));
-    } else {
-        if (g_blank_cursor == None) {
-            Pixmap blank = XCreatePixmap(d, win(window), 1, 1, 1);
-            XColor color{};
-            g_blank_cursor = XCreatePixmapCursor(d, blank, blank, &color, &color, 0, 0);
-            XFreePixmap(d, blank);
-        }
-        XDefineCursor(d, win(window), g_blank_cursor);
-    }
+    if (visible) XFixesShowCursor(d, win(window));
+    else XFixesHideCursor(d, win(window));
     XFlush(d);
 }
 

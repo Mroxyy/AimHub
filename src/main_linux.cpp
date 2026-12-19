@@ -6,6 +6,7 @@
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
 #include <X11/keysym.h>
+#include <X11/XKBlib.h>
 #include <X11/extensions/XInput2.h>
 
 #include <algorithm>
@@ -27,9 +28,6 @@ int g_xi2_opcode = -1;
 int g_screen = 0;
 Atom g_wm_delete_window = 0;
 Atom g_wm_protocols = 0;
-bool g_fullscreen = false;
-XWindowAttributes g_saved_attrs{};
-bool g_has_saved_attrs = false;
 
 constexpr int kFpsLimitDefault = 240;
 
@@ -107,55 +105,8 @@ void grabPointer(Display* dpy, Window win) {
 void ungrabPointer(Display* dpy) {
     XUngrabPointer(dpy, CurrentTime);
 }
-
-void setFullscreen(Display* dpy, Window win, bool fullscreen) {
-    if (fullscreen == g_fullscreen) return;
-
-    Atom net_wm_state = XInternAtom(dpy, "_NET_WM_STATE", False);
-    Atom net_wm_state_fullscreen = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
-
-    if (fullscreen) {
-        // Save current geometry
-        XGetWindowAttributes(dpy, win, &g_saved_attrs);
-        g_has_saved_attrs = true;
-
-        XEvent xev{};
-        xev.type = ClientMessage;
-        xev.xclient.window = win;
-        xev.xclient.message_type = net_wm_state;
-        xev.xclient.format = 32;
-        xev.xclient.data.l[0] = 1; // _NET_WM_STATE_ADD
-        xev.xclient.data.l[1] = net_wm_state_fullscreen;
-        xev.xclient.data.l[2] = 0;
-        xev.xclient.data.l[3] = 0;
-        xev.xclient.data.l[4] = 0;
-        XSendEvent(dpy, DefaultRootWindow(dpy), False,
-                   SubstructureRedirectMask | SubstructureNotifyMask, &xev);
-    } else {
-        XEvent xev{};
-        xev.type = ClientMessage;
-        xev.xclient.window = win;
-        xev.xclient.message_type = net_wm_state;
-        xev.xclient.format = 32;
-        xev.xclient.data.l[0] = 0; // _NET_WM_STATE_REMOVE
-        xev.xclient.data.l[1] = net_wm_state_fullscreen;
-        xev.xclient.data.l[2] = 0;
-        xev.xclient.data.l[3] = 0;
-        xev.xclient.data.l[4] = 0;
-        XSendEvent(dpy, DefaultRootWindow(dpy), False,
-                   SubstructureRedirectMask | SubstructureNotifyMask, &xev);
-
-        if (g_has_saved_attrs) {
-            XMoveResizeWindow(dpy, win, g_saved_attrs.x, g_saved_attrs.y,
-                              g_saved_attrs.width, g_saved_attrs.height);
-        }
-    }
-    XFlush(dpy);
-    g_fullscreen = fullscreen;
-}
-
 KeySym xKeyToSym(KeyCode keycode) {
-    return XKeycodeToKeysym(g_display, keycode, 0);
+    return XkbKeycodeToKeysym(g_display, keycode, 0, 0);
 }
 
 bool isModifierPressed(unsigned int state, unsigned int mask) {
@@ -224,17 +175,10 @@ void handleClientMessage(XClientMessageEvent* ev) {
     }
 }
 
-void enableDpiAwareness() {
-    // On X11, DPI is handled by the toolkit/window manager.
-    // We could read Xft.dpi from Xresources, but for now do nothing.
-}
-
 } // namespace
 
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
-
-    enableDpiAwareness();
 
     Config config;
     config.load("aimhub.ini");
@@ -304,7 +248,10 @@ int main(int argc, char** argv) {
     } while (event.type != MapNotify);
 
     if (fullscreen) {
-        setFullscreen(g_display, g_window, true);
+        PlatformWindow pwinFs{};
+        pwinFs.display = g_display;
+        pwinFs.window = g_window;
+        platformSetFullscreen(pwinFs, true);
     } else {
         // Center window
         int screenW = DisplayWidth(g_display, g_screen);
@@ -365,9 +312,7 @@ int main(int argc, char** argv) {
                     if (!g_raw_input_available && g_has_last_mouse && g_app) {
                         int dx = x - g_last_mouse_x;
                         int dy = y - g_last_mouse_y;
-                        if (dx != 0 || dy != 0) {
-                            g_app->onMouseDelta(dx, dy);
-                        }
+                        if (dx || dy) g_app->onMouseDelta(dx, dy);
                     }
                     g_last_mouse_x = x;
                     g_last_mouse_y = y;
