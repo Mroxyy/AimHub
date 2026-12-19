@@ -31,29 +31,29 @@ Atom g_wm_protocols = 0;
 
 constexpr int kFpsLimitDefault = 240;
 
-void handleXIMouseEvent(XIDeviceEvent* ev) {
-    if (ev->valuators.mask_len > 0 && g_app) {
-        double dx = 0, dy = 0;
-        for (int i = 0; i < ev->valuators.mask_len * 8; ++i) {
-            if (XIMaskIsSet(ev->valuators.mask, i)) {
-                double val = *ev->valuators.values++;
-                if (i == 0) dx = val;      // Rel X
-                else if (i == 1) dy = val; // Rel Y
-            }
+void handleXIMouseEvent(XIRawEvent* ev) {
+    if (!ev || !g_app) return;
+    double dx = 0, dy = 0;
+    double* values = ev->raw_values;
+    if (!values || !ev->valuators.mask) return;
+    for (int i = 0; i < ev->valuators.mask_len * 8; ++i) {
+        if (XIMaskIsSet(ev->valuators.mask, i)) {
+            double val = *values++;
+            if (i == 0) dx = val;      // Rel X
+            else if (i == 1) dy = val; // Rel Y
         }
-        if (dx != 0 || dy != 0) {
-            g_app->onMouseDelta(static_cast<int>(dx), static_cast<int>(dy));
-        }
+    }
+    if (dx != 0 || dy != 0) {
+        g_app->onMouseDelta(static_cast<int>(dx), static_cast<int>(dy));
     }
 }
 
 void handleXIEvent(XGenericEventCookie* cookie) {
     if (cookie->type != GenericEvent || cookie->extension != g_xi2_opcode) return;
 
-    XEvent* event = reinterpret_cast<XEvent*>(cookie->data);
-    switch (event->type) {
+    XIRawEvent* ev = reinterpret_cast<XIRawEvent*>(cookie->data);
+    switch (cookie->evtype) {
         case XI_RawMotion: {
-            XIDeviceEvent* ev = reinterpret_cast<XIDeviceEvent*>(event);
             handleXIMouseEvent(ev);
             break;
         }
@@ -68,7 +68,7 @@ static int xiErrorHandler(Display*, XErrorEvent*) { g_xi_error = 1; return 0; }
 bool enableRawInput(Display* dpy, Window win) {
     XErrorHandler oldHandler = XSetErrorHandler(xiErrorHandler);
     g_xi_error = 0;
-    int xi2_major = 2, xi2_minor = 0;
+    int xi2_major = 2, xi2_minor = 1;
     if (XIQueryVersion(dpy, &xi2_major, &xi2_minor) == BadRequest) {
         XSetErrorHandler(oldHandler);
         return false;
@@ -80,20 +80,49 @@ bool enableRawInput(Display* dpy, Window win) {
         return false;
     }
 
-    XIEventMask mask;
-    mask.deviceid = XIAllDevices;
-    mask.mask_len = XIMaskLen(XI_LASTEVENT);
-    mask.mask = static_cast<unsigned char*>(calloc(mask.mask_len, 1));
-    if (!mask.mask) return false;
+    int ndev = 0;
+    XIDeviceInfo* devs = XIQueryDevice(dpy, XIAllDevices, &ndev);
 
-    XISetMask(mask.mask, XI_RawMotion);
+    int chosen = -1;
+    if (devs) {
+        for (int i = 0; i < ndev; ++i) {
+            const char* nm = devs[i].name ? devs[i].name : "";
+            bool isPointer = (devs[i].use == 1 || devs[i].use == 3) ||
+                             strstr(nm, "Mouse") || strstr(nm, "Touchpad") || strstr(nm, "pointer");
+            if (!isPointer) continue;
+            g_xi_error = 0;
+            XIEventMask mask;
+            mask.deviceid = devs[i].deviceid;
+            mask.mask_len = XIMaskLen(XI_LASTEVENT);
+            mask.mask = static_cast<unsigned char*>(calloc(mask.mask_len, 1));
+            if (!mask.mask) continue;
+            XISetMask(mask.mask, XI_RawMotion);
+            int status = XISelectEvents(dpy, DefaultRootWindow(dpy), &mask, 1);
+            XSync(dpy, False);
+            free(mask.mask);
+            if (!g_xi_error && status == Success) { if (chosen < 0) chosen = devs[i].deviceid; }
+        }
+        XIFreeDeviceInfo(devs);
+    }
 
-    int status = XISelectEvents(dpy, win, &mask, 1);
-    XSync(dpy, False);
-    free(mask.mask);
+    if (chosen < 0) {
+        g_xi_error = 0;
+        XIEventMask mask;
+        mask.deviceid = XIAllDevices;
+        mask.mask_len = XIMaskLen(XI_LASTEVENT);
+        mask.mask = static_cast<unsigned char*>(calloc(mask.mask_len, 1));
+        if (mask.mask) {
+            XISetMask(mask.mask, XI_RawMotion);
+            int status = XISelectEvents(dpy, DefaultRootWindow(dpy), &mask, 1);
+            XSync(dpy, False);
+            free(mask.mask);
+            if (!g_xi_error && status == Success) chosen = XIAllDevices;
+        }
+    }
+
     XSetErrorHandler(oldHandler);
     if (g_xi_error) return false;
-    return status == Success;
+    return chosen >= 0;
 }
 
 void grabPointer(Display* dpy, Window win) {
