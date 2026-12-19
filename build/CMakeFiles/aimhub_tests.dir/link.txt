@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/aimhub_tests.dir/tests/test_logic.cpp.o -o aimhub_tests  libaimhub_core.a /usr/lib/x86_64-linux-gnu/libSM.so /usr/lib/x86_64-linux-gnu/libICE.so /usr/lib/x86_64-linux-gnu/libX11.so /usr/lib/x86_64-linux-gnu/libXext.so -lcairo -lfontconfig -lfreetype -lXi -lpthread -lm -lrt -lXrandr 
