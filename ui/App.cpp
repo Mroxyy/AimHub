@@ -207,11 +207,11 @@ std::string modeKeyLabel(int index) {
 
 }  // namespace
 
-App::App(HWND hwnd, int width, int height)
-    : hwnd_(hwnd),
+App::App(const PlatformWindow& window, int width, int height)
+    : window_(window),
       width_(width),
       height_(height),
-      renderer_(hwnd, width, height),
+      renderer_(window, width, height),
       rng_(std::random_device{}()) {
     cfg_.load(configPath_);
     sensitivity_ = cfg_.getFloat("sensitivity", 0.0022f);
@@ -223,16 +223,16 @@ App::App(HWND hwnd, int width, int height)
 
 App::~App() {
     if (!cursorVisible_) {
-        ShowCursor(TRUE);
+        platformSetCursorVisible(window_, true);
     }
-    ClipCursor(nullptr);
+    platformReleaseCursorClip(window_);
 }
 
 void App::setCursorVisible(bool visible) {
     if (visible == cursorVisible_) {
         return;
     }
-    ShowCursor(visible ? TRUE : FALSE);
+    platformSetCursorVisible(window_, visible);
     cursorVisible_ = visible;
 }
 
@@ -257,8 +257,8 @@ void App::updateMovement(float dt) {
         return;
     }
     MoveInput input;
-    if (GetForegroundWindow() == hwnd_) {
-        auto down = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+    if (platformWindowHasFocus(window_)) {
+        auto down = [](int key) { return platformKeyHeld(key); };
         input.forward = (down('W') ? 1.f : 0.f) - (down('S') ? 1.f : 0.f);
         input.strafe = (down('D') ? 1.f : 0.f) - (down('A') ? 1.f : 0.f);
         input.jump = down(VK_SPACE);
@@ -294,29 +294,9 @@ void App::setDuration(int duration) {
 }
 
 void App::toggleFullscreen() {
-    const BOOL toFullscreen = cfg_.getBool("fullscreen", false) ? FALSE : TRUE;
-    if (toFullscreen) {
-        GetWindowRect(hwnd_, &savedWindowRect_);
-        MONITORINFO monitorInfo{};
-        monitorInfo.cbSize = sizeof(monitorInfo);
-        GetMonitorInfo(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST),
-                       &monitorInfo);
-        SetWindowLongPtr(hwnd_, GWL_STYLE, WS_POPUP | WS_VISIBLE);
-        SetWindowPos(hwnd_, HWND_TOP, monitorInfo.rcMonitor.left,
-                     monitorInfo.rcMonitor.top,
-                     monitorInfo.rcMonitor.right - monitorInfo.rcMonitor.left,
-                     monitorInfo.rcMonitor.bottom - monitorInfo.rcMonitor.top,
-                     SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-        cfg_.setBool("fullscreen", true);
-    } else {
-        SetWindowLongPtr(hwnd_, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
-        const int w = savedWindowRect_.right - savedWindowRect_.left;
-        const int h = savedWindowRect_.bottom - savedWindowRect_.top;
-        SetWindowPos(hwnd_, HWND_TOP, savedWindowRect_.left,
-                     savedWindowRect_.top, w > 0 ? w : 1280, h > 0 ? h : 720,
-                     SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-        cfg_.setBool("fullscreen", false);
-    }
+    const bool toFullscreen = !cfg_.getBool("fullscreen", false);
+    platformSetFullscreen(window_, toFullscreen);
+    cfg_.setBool("fullscreen", toFullscreen);
 }
 
 void App::onMouseMove(int x, int y) {
@@ -646,7 +626,7 @@ void App::update(float dt) {
             hitmarkerTime_ = 0.18f;
             spawnHitFx(stats_.score - scoreBefore);
             if (cfg_.getBool("hit_sound", true)) {
-                std::thread(Beep, static_cast<DWORD>(cfg_.getInt("hit_sound_freq", 880)), 18).detach();
+                std::thread([](int f) { platformBeep(f, 18); }, cfg_.getInt("hit_sound_freq", 880)).detach();
             }
         }
         if (stats_.misses > missesBefore) {
@@ -659,7 +639,7 @@ void App::update(float dt) {
     missFlash_ = std::max(0.f, missFlash_ - dt);
 }
 
-bool App::isHovered(const RECT& rect) const {
+bool App::isHovered(const Rect& rect) const {
     return mouse_.x >= rect.left && mouse_.x <= rect.right &&
            mouse_.y >= rect.top && mouse_.y <= rect.bottom;
 }
@@ -668,7 +648,7 @@ void App::addButton(int id, int x, int y, int w, int h) {
     UiElement element;
     element.id = id;
     element.kind = 0;
-    element.rect = RECT{x, y, x + w, y + h};
+    element.rect = Rect{x, y, x + w, y + h};
     elements_.push_back(element);
 }
 
@@ -677,7 +657,7 @@ void App::addSlider(int id, int x, int y, int w, int h,
     UiElement element;
     element.id = id;
     element.kind = 1;
-    element.rect = RECT{x, y, x + w, y + h};
+    element.rect = Rect{x, y, x + w, y + h};
     element.min = min;
     element.max = max;
     element.step = step;
@@ -821,7 +801,7 @@ void App::resetSettings() {
 void App::handleUiClick(const UiElement& element, int clickX) {
     if (element.kind == 1) {
         const float width = static_cast<float>(
-            std::max<LONG>(1, element.rect.right - element.rect.left));
+            std::max<int>(1, element.rect.right - element.rect.left));
         const float fraction = std::clamp(
             (static_cast<float>(clickX) - element.rect.left) / width, 0.f, 1.f);
         float value = element.min + fraction * (element.max - element.min);
@@ -1234,7 +1214,7 @@ void App::drawHome() {
     const int navStart = right - (navW * 3 + navGap * 2);
     for (int i = 0; i < 3; ++i) {
         const int x = navStart + i * (navW + navGap);
-        const RECT r{x, top + 1, x + navW, top + 1 + navH};
+        const Rect r{x, top + 1, x + navW, top + 1 + navH};
         const bool hov = isHovered(r);
         renderer_.glass(x, top + 1, navW, navH, 20,
                         hov ? Color{34, 40, 66} : Color{20, 24, 42},
@@ -1295,7 +1275,7 @@ void App::drawHome() {
 
     // ---- Ana eylem --------------------------------------------------------
     const int ctaY = std::min(height_ - 126, cardY + cardH + 34);
-    const RECT play{pad, ctaY, pad + 250, ctaY + 58};
+    const Rect play{pad, ctaY, pad + 250, ctaY + 58};
     const bool playHover = isHovered(play);
     gradientButton(renderer_, play.left, play.top, 250, 58, playHover,
                    Palette::accent(), Color{96, 165, 255});
@@ -1404,7 +1384,7 @@ void App::drawHome() {
     renderer_.text(pad + 18, height_ - 30, tr(cfg_, "SİSTEM HAZIR", "SYSTEM READY"), Palette::sub(), 11,
                    true, false, true);
 
-    const RECT exitBtn{right - 70, height_ - 38, right, height_ - 10};
+    const Rect exitBtn{right - 70, height_ - 38, right, height_ - 10};
     const bool exitHover = isHovered(exitBtn);
     renderer_.roundRectA(exitBtn.left, exitBtn.top, 70, 28, 14,
                          Palette::red(), exitHover ? 0.24f : 0.10f);
@@ -1459,7 +1439,7 @@ void App::drawAbout() {
     const int btnW = 180;
     const int btnX = x + (w - btnW) / 2;
     const int btnY = y + h - 70;
-    const RECT button{btnX, btnY, btnX + btnW, btnY + 40};
+    const Rect button{btnX, btnY, btnX + btnW, btnY + 40};
     const bool hov = isHovered(button);
     renderer_.card(btnX, btnY, btnW, 40, 10,
                    hov ? Palette::panelHi() : Palette::panel(),
@@ -1496,13 +1476,13 @@ void App::drawMenu() {
                    std::to_string(totalModes) + " DISTINCT DRILLS  /  PICK ONE AND GO",
                    Palette::dim(), 10, true, false, true);
 
-    const RECT backRect{right - 112, headerY, right, headerY + 40};
-    const RECT settingsRect{right - 112 - 10 - 132, headerY,
+    const Rect backRect{right - 112, headerY, right, headerY + 40};
+    const Rect settingsRect{right - 112 - 10 - 132, headerY,
                             right - 112 - 10, headerY + 40};
-    const RECT pillRects[2] = {settingsRect, backRect};
+    const Rect pillRects[2] = {settingsRect, backRect};
     const char* pillLabels[2] = {"SETTINGS", "HOME"};
     for (int i = 0; i < 2; ++i) {
-        const RECT& r = pillRects[i];
+        const Rect& r = pillRects[i];
         const bool hov = isHovered(r);
         const int pw = static_cast<int>(r.right - r.left);
         renderer_.glass(r.left, r.top, pw, 40, 20,
@@ -1558,7 +1538,7 @@ void App::drawMenu() {
         const float hover = modeHover_[index];
         const int rx = pad + 14;
         const int rw = listW - 28;
-        const RECT hit{rx, rowY, rx + rw, rowY + rowH};
+        const Rect hit{rx, rowY, rx + rw, rowY + rowH};
         modeItemRects_[index] = hit;
         const Color mc = kModeAccent[index];
 
@@ -1623,7 +1603,7 @@ void App::drawMenu() {
 
     // ---- Sağ: seçili mod ayrıntısı ---------------------------------------
     auto startButton = [&](int x, int y, int w, int h) {
-        const RECT r{x, y, x + w, y + h};
+        const Rect r{x, y, x + w, y + h};
         const bool hov = isHovered(r);
         gradientButton(renderer_, x, y, w, h, hov, modeColor,
                        Renderer::mix(modeColor, Palette::violet(), 0.45f));
@@ -1785,7 +1765,7 @@ void App::drawSettings() {
                    tr(cfg_, "Antrenman deneyimini kendi oyun tarzına göre düzenle.", "Customize your training experience to match your play style."),
                    Palette::sub(), 11, false, false);
 
-    const RECT backBtn{width_ - pad - 140, 26, width_ - pad, 66};
+    const Rect backBtn{width_ - pad - 140, 26, width_ - pad, 66};
     const bool backHover = isHovered(backBtn);
     renderer_.card(backBtn.left, backBtn.top, 140, 40, 10,
                    backHover ? Palette::panelHi() : Palette::panel(),
@@ -1814,7 +1794,7 @@ void App::drawSettings() {
         const int navGapY = 8;
         for (int i = 0; i < 6; ++i) {
             const int y = navItemY + i * (navItemH + navGapY);
-            const RECT rect{pad + 10, y, pad + navW - 10, y + navItemH};
+            const Rect rect{pad + 10, y, pad + navW - 10, y + navItemH};
             const bool active = settingsTab_ == i;
             const bool hov = isHovered(rect);
             renderer_.card(rect.left, rect.top, rect.right - rect.left,
@@ -1868,7 +1848,7 @@ void App::drawSettings() {
         const int tabW = std::clamp((width_ - 2 * pad - 50) / 6, 72, 150);
         for (int i = 0; i < 6; ++i) {
             const int tx = pad + i * (tabW + 10);
-            const RECT rect{tx, tabY, tx + tabW, tabY + tabH};
+            const Rect rect{tx, tabY, tx + tabW, tabY + tabH};
             const bool active = settingsTab_ == i;
             const bool hov = isHovered(rect);
             renderer_.card(tx, tabY, tabW, tabH, 10,
@@ -1927,7 +1907,7 @@ void App::drawSettings() {
 
     auto button = [&](int id, int x, int y, int w, int h, const char* label,
                       Color textColor, Color borderColor) {
-        const RECT rect{x, y, x + w, y + h};
+        const Rect rect{x, y, x + w, y + h};
         const bool hov = isHovered(rect);
         renderer_.card(x, y, w, h, 8,
                        hov ? Palette::panelHi() : Palette::panel(),
@@ -2000,7 +1980,7 @@ void App::drawSettings() {
                           kModeSlidersPerPage;
         for (int p = 0; p < pages; ++p) {
             const int bx = innerX + innerW - 30 - (pages - p) * 30;
-            const RECT rect{bx, contentY + 14, bx + 26, contentY + 40};
+            const Rect rect{bx, contentY + 14, bx + 26, contentY + 40};
             const bool active = settingsModPage_ == p;
             const bool hov = isHovered(rect);
             renderer_.card(bx, rect.top, 26, 26, 7,
@@ -2049,7 +2029,7 @@ void App::drawSettings() {
         const int swatchStep = leftW < 380 ? 30 : 36;
         for (int i = 0; i < 8; ++i) {
             const int sx = innerX + 52 + i * swatchStep;
-            const RECT swatch{sx, contentY + 46, sx + 26, contentY + 72};
+            const Rect swatch{sx, contentY + 46, sx + 26, contentY + 72};
             const bool hov = isHovered(swatch);
             renderer_.card(sx, contentY + 46, 26, 26, 6, kChColors[i],
                            hov || (currentCross.r == kChColors[i].r &&
@@ -2183,7 +2163,7 @@ void App::drawSettings() {
         for (int row = 0; row < rowCount; ++row) {
             const int rowY = contentY + 50 + row * rowStep;
             const int rowH = rowStep - 6;
-            const RECT rowRect{innerX, rowY, innerX + innerW, rowY + rowH};
+            const Rect rowRect{innerX, rowY, innerX + innerW, rowY + rowH};
             renderer_.card(innerX, rowY, innerW, rowH, 10,
                            isHovered(rowRect) ? Palette::panelHi()
                                               : Renderer::shade(Palette::panel(), 1.08f),
@@ -2197,7 +2177,7 @@ void App::drawSettings() {
             for (int i = 0; i < 6; ++i) {
                 const int sx = swatchStart + i * swatchStep;
                 const int sy = rowY + (rowH - 24) / 2;
-                const RECT swatch{sx, sy, sx + 24, sy + 24};
+                const Rect swatch{sx, sy, sx + 24, sy + 24};
                 const bool hov = isHovered(swatch);
                 renderer_.card(sx, sy, 24, 24, 6, kTargetColors[i],
                                hov || (current.r == kTargetColors[i].r &&
@@ -2643,7 +2623,7 @@ void App::drawResults() {
     const int btnIds[3] = {kUiRetry, kUiNextMode, kUiResultsMenu};
     for (int i = 0; i < 3; ++i) {
         const int bx = startX + i * (bw + btnGap);
-        const RECT rect{bx, btnY, bx + bw, btnY + 48};
+        const Rect rect{bx, btnY, bx + bw, btnY + 48};
         const bool hov = isHovered(rect);
         if (i == 0) {
             gradientButton(renderer_, bx, btnY, bw, 48, hov, Palette::accent(),
