@@ -21,6 +21,10 @@ namespace {
 App* g_app = nullptr;
 Display* g_display = nullptr;
 Window g_window = 0;
+int g_last_mouse_x = 0, g_last_mouse_y = 0;
+bool g_has_last_mouse = false;
+std::chrono::steady_clock::time_point g_last_raw_motion{};
+bool g_raw_motion_seen = false;
 int g_xi2_opcode = -1;
 int g_screen = 0;
 Atom g_wm_delete_window = 0;
@@ -45,6 +49,8 @@ void handleXIMouseEvent(XIDeviceEvent* ev) {
         }
         if (dx != 0 || dy != 0) {
             g_app->onMouseDelta(static_cast<int>(dx), static_cast<int>(dy));
+            g_last_raw_motion = std::chrono::steady_clock::now();
+            g_raw_motion_seen = true;
         }
     }
 }
@@ -124,7 +130,7 @@ bool enableRawInput(Display* dpy, Window win) {
 void grabPointer(Display* dpy, Window win) {
     XGrabPointer(dpy, win, True,
                  ButtonPressMask | ButtonReleaseMask | PointerMotionMask,
-                 GrabModeAsync, GrabModeAsync, win, None, CurrentTime);
+                 GrabModeAsync, GrabModeAsync, None, None, CurrentTime);
 }
 
 void ungrabPointer(Display* dpy) {
@@ -371,6 +377,25 @@ int main(int argc, char** argv) {
                 case KeyRelease:
                     handleKeyPress(&event.xkey, false);
                     break;
+                case MotionNotify: {
+                    int x = event.xmotion.x;
+                    int y = event.xmotion.y;
+                    auto now = std::chrono::steady_clock::now();
+                    bool raw_recent = g_raw_motion_seen &&
+                        (now - g_last_raw_motion) < std::chrono::milliseconds(100);
+                    if (g_has_last_mouse && !raw_recent && g_app) {
+                        int dx = x - g_last_mouse_x;
+                        int dy = y - g_last_mouse_y;
+                        if (dx != 0 || dy != 0) {
+                            g_app->onMouseDelta(dx, dy);
+                        }
+                    }
+                    g_last_mouse_x = x;
+                    g_last_mouse_y = y;
+                    g_has_last_mouse = true;
+                    if (g_app) g_app->onMouseMove(x, y);
+                    break;
+                }
                 case FocusOut:
                     handleFocusChange(&event.xfocus);
                     break;
