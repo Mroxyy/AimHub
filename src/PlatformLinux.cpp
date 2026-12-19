@@ -53,8 +53,8 @@ bool platformWindowHasFocus(const PlatformWindow& window) {
     return focused == win(window);
 }
 
-bool platformKeyHeld(int virtualKey) {
-    Display* d = XOpenDisplay(nullptr);
+bool platformKeyHeld(const PlatformWindow& window, int virtualKey) {
+    Display* d = disp(window);
     if (!d) return false;
     char keys[32];
     XQueryKeymap(d, keys);
@@ -80,7 +80,7 @@ bool platformKeyHeld(int virtualKey) {
         KeyCode kc = XKeysymToKeycode(d, virtualKey);
         if (kc) held = (keys[kc / 8] & (1 << (kc % 8))) != 0;
     }
-    XCloseDisplay(d);
+    XFlush(d);
     return held;
 }
 

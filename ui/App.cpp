@@ -258,7 +258,7 @@ void App::updateMovement(float dt) {
     }
     MoveInput input;
     if (platformWindowHasFocus(window_)) {
-        auto down = [](int key) { return platformKeyHeld(key); };
+        auto down = [this](int key) { return platformKeyHeld(window_, key); };
         input.forward = (down('W') ? 1.f : 0.f) - (down('S') ? 1.f : 0.f);
         input.strafe = (down('D') ? 1.f : 0.f) - (down('A') ? 1.f : 0.f);
         input.jump = down(VK_SPACE);

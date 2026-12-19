@@ -18,7 +18,8 @@ bool platformWindowHasFocus(const PlatformWindow& window) {
     return GetForegroundWindow() == window.hwnd;
 }
 
-bool platformKeyHeld(int virtualKey) {
+bool platformKeyHeld(const PlatformWindow& window, int virtualKey) {
+    (void)window;
     return (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
 }
 

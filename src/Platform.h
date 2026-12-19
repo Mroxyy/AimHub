@@ -73,7 +73,7 @@ inline bool rectContains(const Rect& r, float x, float y) {
 void platformSetCursorVisible(const PlatformWindow& window, bool visible);
 void platformReleaseCursorClip(const PlatformWindow& window);
 bool platformWindowHasFocus(const PlatformWindow& window);
-bool platformKeyHeld(int virtualKey);
+bool platformKeyHeld(const PlatformWindow& window, int virtualKey);
 void platformBeep(int freq, int durationMs);
 void platformSetFullscreen(const PlatformWindow& window, bool fullscreen);
 
