@@ -190,12 +190,15 @@ void Renderer::resize(int width, int height) {
 }
 
 void Renderer::begin() {
+    cairo_push_group(pImpl->cr);
     cairo_save(pImpl->cr);
 }
 
 void Renderer::end() {
-    cairo_surface_flush(pImpl->surface);
     cairo_restore(pImpl->cr);
+    cairo_pop_group_to_source(pImpl->cr);
+    cairo_paint(pImpl->cr);
+    cairo_surface_flush(pImpl->surface);
 }
 
 void Renderer::clear(const Color& color) {
